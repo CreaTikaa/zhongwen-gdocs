@@ -82,6 +82,10 @@ Chinese text in a document as on any other page.
 - After installing or updating the extension, reload the open documents
   (Ctrl+Shift+R): the layer can only be requested before Docs starts.
 - The word under the pop-up is highlighted with a blue box rather than selected.
+- The keyboard shortcuts (n, b, c, Alt+1…7, …) also work while you are editing
+  a document: while the pop-up is shown, those keys go to Zhongwen and are not
+  typed into the document. Any other key closes the pop-up and is typed as
+  usual.
 - This relies on an undocumented Google mechanism (`js/docs-annotate.js`), which
   Google may change at any time. If pop-ups stop appearing in Docs, check in the
   developer console that

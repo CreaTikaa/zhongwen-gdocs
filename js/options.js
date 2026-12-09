@@ -38,6 +38,8 @@ function loadVals() {
 
     document.querySelector('#vocab').checked = config.vocab;
 
+    document.querySelector('#highlight').checked = config.highlight;
+
     document.querySelector(`input[name="saveToWordList"][value="${config.saveToWordList}"]`).checked = true;
 
     document.querySelector(`input[name="skritterTLD"][value="${config.skritterTLD}"]`).checked = true;
@@ -90,6 +92,9 @@ window.addEventListener('load', () => {
 
     document.querySelector('#vocab').addEventListener('change',
         (event) => setOption('vocab', event.target.checked));
+
+    document.querySelector('#highlight').addEventListener('change',
+        (event) => setOption('highlight', event.target.checked));
 
     document.querySelectorAll('input[name="saveToWordList"]').forEach((input) => {
         input.addEventListener('change',

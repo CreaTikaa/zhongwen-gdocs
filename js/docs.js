@@ -35,7 +35,10 @@ const ZhongwenDocs = (() => {
     let imposters = new Map();
 
     let highlightBoxes = [];
-    let highlightText = '';
+
+    // keydown handler for Docs' hidden editor frames, and the frames it is on
+    let editorKeyHandler = null;
+    let editorWindows = new Set();
 
     function getProbeStyle() {
         if (!probeStyle || !probeStyle.isConnected) {
@@ -147,8 +150,50 @@ const ZhongwenDocs = (() => {
         return -1;
     }
 
+    // Docs sends typed keys to a hidden same-origin iframe, where this content
+    // script does not run. Listen there from here, on the frame's window in
+    // the capture phase, so that the handler runs before Docs' editor.
+    function bindEditorKeys(handler) {
+        if (!active) {
+            return;
+        }
+        editorKeyHandler = handler;
+        for (let iframe of document.querySelectorAll('iframe')) {
+            let win;
+            try {
+                win = iframe.contentWindow;
+                // throws for cross-origin frames, which are not the editor
+                if (!win || !win.document) {
+                    continue;
+                }
+            } catch (e) {
+                continue;
+            }
+            // Adding the same listener again does nothing, and re-adding it
+            // each time covers a frame whose document Docs has replaced.
+            win.addEventListener('keydown', handler, true);
+            editorWindows.add(win);
+        }
+    }
+
+    function unbindEditorKeys() {
+        for (let win of editorWindows) {
+            try {
+                win.removeEventListener('keydown', editorKeyHandler, true);
+            } catch (e) {
+                // the frame is gone
+            }
+        }
+        editorWindows = new Set();
+        editorKeyHandler = null;
+    }
+
     // Text node and offset of the character under the point, or null.
     function caretFromPoint(x, y) {
+        if (editorKeyHandler) {
+            // Docs may have created or replaced its editor frame since
+            bindEditorKeys(editorKeyHandler);
+        }
         let rect = hitTest(x, y);
         if (!rect) {
             return null;
@@ -189,14 +234,12 @@ const ZhongwenDocs = (() => {
     function clearHighlight() {
         highlightBoxes.forEach(box => box.remove());
         highlightBoxes = [];
-        highlightText = '';
     }
 
     // Draws boxes over the characters of `range` (which spans imposters),
     // since a real selection of invisible text would not show.
     function highlight(range) {
         clearHighlight();
-        highlightText = range.toString();
         for (let text of imposters.values()) {
             let node = text.firstChild;
             if (!node || !range.intersectsNode(node)) {
@@ -227,12 +270,9 @@ const ZhongwenDocs = (() => {
         }
     }
 
-    function getHighlightText() {
-        return highlightText;
-    }
-
     function teardown() {
         clearHighlight();
+        unbindEditorKeys();
         removeImposters();
         if (probeStyle) {
             probeStyle.remove();
@@ -247,7 +287,7 @@ const ZhongwenDocs = (() => {
         owns,
         highlight,
         clearHighlight,
-        getHighlightText,
+        bindEditorKeys,
         teardown
     };
 })();
