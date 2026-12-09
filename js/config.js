@@ -4,6 +4,7 @@ globalThis.defaultConfig = {
     background: 'yellow',
     fontSize: 'small',
     grammar: true,
+    highlight: true,
     skritterTLD: 'com',
     saveToWordList: 'firstEntryOnly',
     simpTrad: 'classic',

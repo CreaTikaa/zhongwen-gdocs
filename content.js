@@ -94,6 +94,11 @@ let savedSelStartOffset = 0;
 
 let savedSelEndList = [];
 
+// text sent to the dictionary, and the part of it that matched
+let savedSearchText = '';
+
+let savedMatchText = '';
+
 // In Google Docs, listen in the capture phase so that the editor
 // cannot swallow the events before they reach the document.
 const useCapture = ZhongwenDocs.active;
@@ -103,6 +108,7 @@ function enableTab() {
     document.addEventListener('keydown', onKeyDown, useCapture);
     if (ZhongwenDocs.active) {
         document.addEventListener('scroll', onDocsScroll, true);
+        ZhongwenDocs.bindEditorKeys(onDocsEditorKeyDown);
     }
 }
 
@@ -129,9 +135,47 @@ function onDocsScroll() {
     hidePopup();
 }
 
-// The word under the popup: in Google Docs it is not a real selection.
+// The word shown in the popup. Not the page selection: that may be some
+// other text the user selected, and in Google Docs there is none.
 function getHighlightedText() {
-    return ZhongwenDocs.getHighlightText() || window.getSelection().toString();
+    return savedMatchText;
+}
+
+// Keys that onKeyDown acts on (keep in step with its switch).
+const SHORTCUT_KEYS = [27, 65, 66, 67, 71, 77, 78, 82, 83, 84, 86, 88, 89];
+const ALT_SHORTCUT_KEYS = [49, 50, 51, 52, 53, 54, 55];
+const MODIFIER_KEYS = [16, 17, 18, 20, 91, 92, 93];
+
+function isShortcut(keyDown) {
+    if (keyDown.ctrlKey || keyDown.metaKey) {
+        return false;
+    }
+    if (keyDown.altKey && keyDown.keyCode === 87) {
+        // Alt + w works even without a popup
+        return true;
+    }
+    if (!isVisible()) {
+        return false;
+    }
+    if (ALT_SHORTCUT_KEYS.includes(keyDown.keyCode)) {
+        return keyDown.altKey;
+    }
+    return SHORTCUT_KEYS.includes(keyDown.keyCode);
+}
+
+// Google Docs sends the keys typed in a document to a hidden editor frame,
+// where they never reach this document. While the popup is shown, use the
+// shortcut keys there and keep them from being typed into the document; any
+// other key means the user is typing, so close the popup.
+function onDocsEditorKeyDown(keyDown) {
+    if (isShortcut(keyDown)) {
+        keyDown.preventDefault();
+        keyDown.stopImmediatePropagation();
+        onKeyDown(keyDown);
+    } else if (isVisible() && !MODIFIER_KEYS.includes(keyDown.keyCode)) {
+        clearHighlight();
+        hidePopup();
+    }
 }
 
 function onKeyDown(keyDown) {
@@ -592,6 +636,7 @@ function triggerSearch() {
 
     savedSelStartOffset = selStartOffset;
     savedSelEndList = selEndList;
+    savedSearchText = text;
 
     chrome.runtime.sendMessage({
             'type': 'search',
@@ -616,9 +661,13 @@ function processSearchResult(result) {
 
     selStartIncrement = result.matchLen;
     selStartDelta = (selStartOffset - savedRangeOffset);
+    savedMatchText = savedSearchText.substring(0, result.matchLen);
 
     let rangeNode = savedRangeNode;
-    if (ZhongwenDocs.owns(rangeNode)) {
+    if (config.highlight === false) {
+        // turned off in the options
+        clearHighlight();
+    } else if (ZhongwenDocs.owns(rangeNode)) {
         clearHighlight();
         // Google Docs: the text is invisible, draw the highlight instead
         let range = buildMatchRange(document, rangeNode, selStartOffset, result.matchLen, selEndList);
@@ -838,7 +887,9 @@ function clearHighlight() {
 
     ZhongwenDocs.clearHighlight();
 
-    if (selText === null) {
+    // Nothing highlighted yet (selText is still undefined on the first
+    // call): leave the page's selection, and with it the focus, alone.
+    if (!selText) {
         return;
     }
 
